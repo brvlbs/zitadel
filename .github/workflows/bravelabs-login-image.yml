@@ -12,6 +12,17 @@ name: BraveLabs -- Build and Publish zitadel-login
 # trusted user activation on the Login V2 passkey screen's password
 # fallback, so a password manager's auto-fill/auto-continue cannot
 # silently divert someone away from the passkey flow.
+#
+# Actions policy for this fork (HCSEC-2026-64 follow-up, owner rule 2026-12-08):
+# - This is the only BraveLabs workflow. Every upstream ZITADEL workflow stays
+#   DISABLED in the repository's Actions settings (re-enable only with owner
+#   approval): ci.yml, codeql.yml, issues.yml, lint_test_build.yml, pack.yml,
+#   ready_for_review.yml, release.yml, version.yml. Upstream's server image is
+#   consumed from upstream releases, never built here.
+# - Every `uses:` (actions and reusable workflows) is pinned to the full
+#   40-character commit SHA of a release tag, with a `# vX.Y.Z` comment.
+#   Never a tag or branch ref. The repository's "require SHA pinning" Actions
+#   setting enforces this; bump versions only by re-resolving the new tag's SHA.
 
 on:
   push:
