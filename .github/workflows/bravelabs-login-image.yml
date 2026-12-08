@@ -23,6 +23,9 @@ name: BraveLabs -- Build and Publish zitadel-login
 #   40-character commit SHA of a release tag, with a `# vX.Y.Z` comment.
 #   Never a tag or branch ref. The repository's "require SHA pinning" Actions
 #   setting enforces this; bump versions only by re-resolving the new tag's SHA.
+# - Release tags `v*-bravelabs.*` are immutable (repository ruleset
+#   "release-tags-immutable", SEC-3): a wrong tag is not moved or deleted; cut
+#   the next `.N` instead. An admin must edit the ruleset to remove one.
 
 on:
   push:
@@ -31,19 +34,24 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Git ref to build (tag, branch, or SHA)"
-        required: true
-        default: "bravelabs/main"
+        description: "Git ref to build (tag, branch, or SHA). Empty: the branch this run is dispatched from (default: the production branch)."
+        required: false
+        default: ""
 
 permissions:
   contents: read
   packages: write
+  # Build provenance (public repository: GitHub attestations are available). id-token is used only by the attest step to
+  # obtain the Sigstore signing certificate; no cloud provider trusts this repository's OIDC tokens.
+  id-token: write
+  attestations: write
 
 env:
   IMAGE_NAME: ghcr.io/brvlbs/zitadel-login
 
 jobs:
   build-and-publish:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -86,6 +94,8 @@ jobs:
             ref_name="manual-$(date -u +%Y%m%d%H%M%S)-$(git rev-parse --short HEAD)"
           fi
           echo "tag=$ref_name" >> "$GITHUB_OUTPUT"
+          # The commit actually built (differs from github.sha when a dispatch run names another ref).
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -98,6 +108,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push the login image
+        id: push
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: apps/login
@@ -109,4 +120,16 @@ jobs:
             org.opencontainers.image.version=${{ steps.tag.outputs.tag }}
             org.opencontainers.image.vendor=BraveLabs
             org.opencontainers.image.licenses=MIT
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ steps.tag.outputs.revision }}
+
+      # Tag pushes only: a workflow_dispatch run builds `inputs.ref`, but the attestation would name the run's own
+      # github.ref/sha, i.e. claim a source that was not built. Verify with:
+      #   gh attestation verify oci://ghcr.io/brvlbs/zitadel-login@<digest> --repo brvlbs/zitadel \
+      #     --signer-workflow brvlbs/zitadel/.github/workflows/bravelabs-login-image.yml --source-ref refs/tags/<v...-bravelabs.N>
+      - name: Attest build provenance
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
