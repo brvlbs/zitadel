@@ -23,3 +23,8 @@ overrides:
   # @opentelemetry/sdk-node 0.218 and auto-instrumentations-node 0.76 (login) pin older versions
   "@opentelemetry/core@<2.8.0": "^2.8.0"
   "@opentelemetry/propagator-jaeger@<2.9.0": "^2.9.0"
+  # @angular/build 21.2.29 (console) pins vite 7.3.7 exactly, and vitest 4.1.12, fumadocs-mdx 14.3.2 and
+  # vite-tsconfig-paths 5.1.4 resolve that copy as their peer. @angular/build >=21.2.31 pins 7.3.8, but bumping
+  # it also churns console/docs build tooling and downgrades transitive deps, so pin vite here instead.
+  # Remove once console's @angular/build is >=21.2.31.
+  "vite@>=7.0.0 <7.3.8": "^7.3.8"
