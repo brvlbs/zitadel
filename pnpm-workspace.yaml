@@ -14,3 +14,7 @@ exclude:
 overrides:
   # tsup 8.x (via @zitadel/client) allows esbuild ^0.27 only; tsup 9 allows ^0.28.2
   "esbuild@>=0.27.3 <0.28.1": "^0.28.1"
+  # @angular/build 21.2.29 (console) pins vite 7.3.7 exactly, and vitest, fumadocs-mdx and vite-tsconfig-paths resolve
+  # that copy as their peer. @angular/build >=21.2.31 pins 7.3.8, but bumping it also churns console/docs build
+  # tooling, so pin vite here instead. Remove once console's @angular/build is >=21.2.31 (SEC-35).
+  "vite@>=7.0.0 <7.3.8": "^7.3.8"
