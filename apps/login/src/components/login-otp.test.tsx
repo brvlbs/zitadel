@@ -93,6 +93,27 @@ describe("LoginOTP", () => {
     );
   });
 
+  test("should offer to restart the sign-in when the session is lost during an authenticator code", async () => {
+    mockUpdateOrCreateSession.mockResolvedValueOnce({ error: "sessionResolution.cookieMissing", sessionLost: true });
+
+    render(<LoginOTP method="time-based" loginName="user@example.com" requestId="oidc_123" />);
+
+    fireEvent.change(screen.getByTestId("code-text-input"), { target: { value: "123456" } });
+    await waitFor(() => {
+      expect(screen.getByTestId("submit-button")).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId("submit-button"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("restart-sign-in")).toHaveAttribute(
+        "href",
+        "/loginname?loginName=user%40example.com&requestId=oidc_123",
+      );
+    });
+    // The error itself shows once, under the code boxes.
+    expect(screen.getAllByText("sessionResolution.cookieMissing")).toHaveLength(1);
+  });
+
   test("should not offer to restart the sign-in for an error the user can retry", async () => {
     mockUpdateOrCreateSession.mockResolvedValueOnce({ error: "couldNotUpdateSession" });
 

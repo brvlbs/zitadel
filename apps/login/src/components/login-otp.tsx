@@ -285,9 +285,10 @@ export function LoginOTP({ loginName, sessionId, requestId, organization, method
           )}
         </div>
 
-        {error && method !== "time-based" && (
+        {/* BraveLabs: a TOTP error shows under the code boxes; a lost session still offers the restart. */}
+        {error && (method !== "time-based" || sessionLost) && (
           <div className="py-4" data-testid="error">
-            <Alert>{error}</Alert>
+            {method !== "time-based" && <Alert>{error}</Alert>}
             {sessionLost && <RestartSignIn loginName={loginName} organization={organization} requestId={requestId} />}
           </div>
         )}

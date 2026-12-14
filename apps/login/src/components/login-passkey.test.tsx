@@ -541,6 +541,20 @@ describe("LoginPasskey Component", () => {
 
     const notAllowed = () => Object.assign(new Error("cancelled"), { name: "NotAllowedError" });
 
+    // BraveLabs: "Use password" follows only a trusted click (see the isTrusted tests below). jsdom cannot create a
+    // trusted event (isTrusted is unforgeable), so a person's click calls the button's React handler with a trusted
+    // native event, the way a real browser delivers mouse, touch or keyboard input.
+    const userClick = (element: HTMLElement) => {
+      const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps$"));
+      const onClick = propsKey ? (element as any)[propsKey].onClick : undefined;
+      if (typeof onClick !== "function") {
+        throw new Error("element has no React click handler");
+      }
+      act(() => {
+        onClick({ nativeEvent: { isTrusted: true }, currentTarget: element, target: element });
+      });
+    };
+
     test("keeps Continue disabled and starts no second ceremony while the automatic prompt is open", async () => {
       mockUpdateSession.mockResolvedValue(challengeResponse());
       const prompt = holdPrompt();
@@ -607,7 +621,7 @@ describe("LoginPasskey Component", () => {
       });
       expect(prompt.signal?.aborted).toBe(false);
 
-      fireEvent.click(within(container).getByTestId("password-button"));
+      userClick(within(container).getByTestId("password-button"));
 
       expect(prompt.signal?.aborted).toBe(true);
       expect(mockPush).toHaveBeenCalledWith(expect.stringMatching(/^\/password\?/));
@@ -618,6 +632,34 @@ describe("LoginPasskey Component", () => {
       });
       expect(mockSendPasskey).not.toHaveBeenCalled();
       expect(within(container).queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    // BraveLabs: a password manager's scripted activation of "Use password" must not end the passkey ceremony.
+    test("keeps the open prompt and stays on the page after an untrusted click on Use password", async () => {
+      mockUpdateSession.mockResolvedValue(challengeResponse());
+      const prompt = holdPrompt();
+
+      const { container } = renderWithIntl(<LoginPasskey loginName="test@example.com" altPassword={true} />);
+
+      await waitFor(() => {
+        expect(mockCredentialsGet).toHaveBeenCalledTimes(1);
+      });
+
+      fireEvent.click(within(container).getByTestId("password-button"));
+      (within(container).getByTestId("password-button") as HTMLButtonElement).click();
+
+      expect(prompt.signal?.aborted).toBe(false);
+      expect(mockPush).not.toHaveBeenCalled();
+
+      // The ceremony the person started still completes.
+      mockSendPasskey.mockResolvedValue({ redirect: "/success" });
+      await act(async () => {
+        prompt.resolve(assertion);
+      });
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith("/success");
+      });
+      expect(mockPush).toHaveBeenCalledTimes(1);
     });
 
     test("aborts the open prompt when the page is left another way", async () => {
@@ -675,7 +717,7 @@ describe("LoginPasskey Component", () => {
         expect(mockSendPasskey).toHaveBeenCalledTimes(1);
       });
 
-      fireEvent.click(within(container).getByTestId("password-button"));
+      userClick(within(container).getByTestId("password-button"));
       await act(async () => {
         finishVerification({ redirect: "/success" });
       });
